@@ -1,0 +1,30 @@
+{
+ "_como": "Exemplo. Copie para casa.json (só no PC, fora do git) e troque os <...>, ou rode o configurar. O que o programa aprende (atrasos) vai para estado.json.",
+ "tv": {
+  "tipo": "roku",
+  "serial": "<serial da TV Roku: Configurações > Sistema > Sobre>",
+  "mac": "<MAC da TV, para ligá-la pela rede (opcional)>"
+ },
+ "origem": "<parte do nome de uma saída do Windows que ninguém ouve, por exemplo um dongle sem fone>",
+ "origem_svcl": "<id dessa saída no svcl, por exemplo Dongle\\Device\\Alto-falantes\\Render>",
+ "microfone": "<parte do nome do microfone; sem esta linha, o microfone padrão do Windows>",
+ "atraso_base": 1.5,
+ "saidas": [
+  {
+   "nome": "CAIXINHA",
+   "eq": "CAIXINHA",
+   "tipo": "bluetooth",
+   "svcl_id": "<id da caixinha no svcl, para o volume voltar a 100% quando ela reconectar>",
+   "volume_windows": 100
+  },
+  {
+   "nome": "PC",
+   "eq": "PC",
+   "tipo": "local"
+  }
+ ],
+ "porta_som": 8790,
+ "porta_dlna": 8791,
+ "svcl": "<caminho do svcl.exe (NirSoft)>",
+ "app_musica": "Spotify.exe"
+}

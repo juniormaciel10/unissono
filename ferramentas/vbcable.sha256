@@ -1,0 +1,4 @@
+# SHA-256 do pacote do cabo virtual VB-CABLE (VB-Audio, doação voluntária), baixado do site oficial pelo instalar.ps1
+# só com o consentimento do usuário. Além do hash, o instalador confere a assinatura digital do VBCABLE_Setup_x64.exe
+# (válida, de «BUREL VINCENT», o autor). Conferido no site oficial (https://vb-audio.com/Cable/ aponta para o Pack46).
+bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90  VBCABLE_Driver_Pack46.zip

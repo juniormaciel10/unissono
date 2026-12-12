@@ -1,0 +1,22 @@
+{
+ "_como": "Exemplo. Copie para eq.json (só no PC). Filtros: [tipo, Hz, dB, Q]; tipo = peak, lowshelf ou highshelf. Vale na hora ao salvar. Os nomes das saídas são os 'nome' do casa.json.",
+ "Todas": {
+  "tipo": "plano",
+  "ganho_db": -6,
+  "filtros": []
+ },
+ "TV": {
+  "ganho_db": 0,
+  "filtros": []
+ },
+ "CAIXINHA": {
+  "ganho_db": 0,
+  "filtros": [],
+  "limitador": true
+ },
+ "PC": {
+  "ganho_db": 0,
+  "filtros": [],
+  "limitador": true
+ }
+}

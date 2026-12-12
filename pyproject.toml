@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unissono"
+version = "0.9.0"
+description = "Uníssono: a mesma música ao mesmo tempo em vários aparelhos de uma sala (TV de rede, caixinhas Bluetooth, PC), sincronizados e equalizados pelo microfone, no Windows."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Uníssono contributors" }]
+# numpy 2.5.5 pede Python 3.12 ou mais novo
+requires-python = ">=3.12"
+# Versões travadas: as mesmas provadas numa casa de teste. cffi e pycparser vêm pelo SoundCard;
+# o instalar.ps1 as trava com requirements.txt como restrição (pip install -c requirements.txt -e .).
+dependencies = [
+    "numpy==2.5.5",
+    "SoundCard==0.4.6",
+    "cffi==2.1.1",
+    "pycparser==3.12",
+]
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+
+[project.scripts]
+unissono = "som.cli:principal"
+som = "som.cli:principal"
+
+[tool.setuptools]
+# Instale em modo editável (pip install -e .): o código acha casa.json, estado.json, eq.json e registro/ na pasta do projeto (ou em UNISSONO_CASA).
+packages = ["som"]

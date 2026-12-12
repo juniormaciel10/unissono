@@ -1,0 +1,17 @@
+.venv/
+registro/
+__pycache__/
+config.json
+eq.json
+eq-tipos.local.json
+local/
+casa.json
+casa.json.*
+estado.json
+*.bak
+*.migrado
+*.anterior
+*.egg-info/
+build/
+ferramentas/*
+!ferramentas/*.sha256

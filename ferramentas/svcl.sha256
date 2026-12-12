@@ -1,0 +1,6 @@
+# SHA-256 do svcl (SoundVolumeCommandLine, NirSoft, freeware), conferido pelo instalar.ps1 antes de usar.
+# Versão 1.28 (svcl-x64.zip de https://www.nirsoft.net/utils/svcl-x64.zip). Hash igual em duas baixas feitas em dias diferentes.
+# A NirSoft troca o arquivo no mesmo endereço quando sai versão nova: aí o hash não bate e o instalador para sem usar o arquivo.
+# Para aceitar uma versão nova, confira o arquivo à parte e troque as duas linhas (zip e exe) com o hash novo.
+7ba008e9ece8b3eda323ef01711e4647eb7f40b28dc25f98b2ed6a738810bfcd  svcl-x64.zip
+0c4738296d253495bc995da7b5938e27b306c8f204dc9f7d4d5d455f1d8d3e38  svcl.exe
