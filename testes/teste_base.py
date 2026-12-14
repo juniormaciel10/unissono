@@ -42,18 +42,24 @@ escritor = ("from som import comum; import random, time\n"
             "    e = comum.ler_json(comum.EQ); e['Todas']['filtros'] = [['peak', 100, random.random(), 1.0]] * 300; comum.gravar_json(comum.EQ, e)\n"
             "    comum.definir_mudos(['TV', 'CAIXINHA'])\n")
 env = {**os.environ, "UNISSONO_CASA": str(d1), "PYTHONPATH": str(RAIZ), "UNISSONO_MUDO_VALIDADE": "2"}
-quebrados = 0
+quebrados = 0; detalhes = []; presos = [0]
+def legivel(arq):
+    """JSON válido? Só conta como quebrado o conteúdo inválido. Arquivo preso por outro programa
+    (antivírus ou indexador do Windows abrindo o arquivo recém-trocado) é tentado de novo."""
+    for _ in range(40):
+        try: json.loads(arq.read_text(encoding="utf-8")); return True
+        except PermissionError: presos[0] += 1; time.sleep(0.05)
+        except Exception as e: detalhes.append(f"{arq.name}: {type(e).__name__} {e}"[:160]); return False
+    detalhes.append(f"{arq.name}: preso por outro programa por 2 s"); return False
 for i in range(20):
     p = subprocess.Popen([PY, "-c", escritor], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(random.uniform(0.4, 1.2)); p.kill(); p.wait()
     for nome in ("casa.json", "estado.json", "eq.json"):
-        try: json.loads((d1 / nome).read_text(encoding="utf-8"))
-        except Exception: quebrados += 1
+        if not legivel(d1 / nome): quebrados += 1
     if (d1 / "registro" / "mudos.json").exists():
-        try: json.loads((d1 / "registro" / "mudos.json").read_text(encoding="utf-8"))
-        except Exception: quebrados += 1
+        if not legivel(d1 / "registro" / "mudos.json"): quebrados += 1
     sobra = [f.name for f in d1.iterdir() if f.suffix == ".tmp"]
-checa(quebrados == 0, f"20 mortes no meio da gravação: {quebrados} arquivo(s) quebrado(s)")
+checa(quebrados == 0, f"20 mortes no meio da gravação: {quebrados} arquivo(s) quebrado(s) {detalhes} (leituras presas e repetidas: {presos[0]})")
 # 3) mudos vencem sozinhos
 time.sleep(2.5)
 r = rodar(d1, "from som import comum; from som.eq import EQ; e = EQ(comum.EQ, 'CAIXINHA', 48000); "

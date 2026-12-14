@@ -14,6 +14,8 @@ R = 48000
 # Na sala de verdade, a TV e os alto-falantes do PC chegam 3 a 6 ms diferentes conforme a faixa (o próprio aparelho
 # atrasa umas frequências mais que outras): com os 2 ms da simulação, a TV caía para o piso quase sempre.
 FAIXAS_MAX = 0.008
+# Caixinha Bluetooth anda 1-3 ms entre rodadas na sala (ex.: 29,2 / 30,5 / 31,8 ms); a simulação segue com 2 ms.
+DISPERSAO_MAX = 0.003
 def _rms_origem(c, seg=1.0):
     import soundcard as sc
     o = next(a for a in sc.all_speakers() if c["origem"] in a.name)
@@ -65,7 +67,7 @@ def calibrar(aplicar=True, piso=True, acima_db=None):
             ev = tocar(c, nivel=nivel); x = r.record(numframes=int(R * dur))[:, 0]
     finally:
         _limpar()
-    res = bipes.medir(x, R, ev, "TV", faixas_max=FAIXAS_MAX)
+    res = bipes.medir(x, R, ev, "TV", faixas_max=FAIXAS_MAX, dispersao_max=DISPERSAO_MAX)
     rel = _mostrar(res)
     if not aplicar: return rel
     _aplicar({k: v for k, v in rel.items() if v is not None})
@@ -82,7 +84,7 @@ def calibrar_arquivo(caminho, aplicar=True):
     """A gravação do celular feita enquanto 'som bipes' tocava o plano guardado em registro/bipes-ultimo.json."""
     p = comum.ler_json(ULTIMO)
     if not p: raise SystemExit("não há plano de bipes: rode 'som bipes' enquanto o celular grava")
-    res = bipes.medir_arquivo(caminho, p["eventos"], p.get("ref", "TV"), faixas_max=FAIXAS_MAX)
+    res = bipes.medir_arquivo(caminho, p["eventos"], p.get("ref", "TV"), faixas_max=FAIXAS_MAX, dispersao_max=DISPERSAO_MAX)
     print(f"arquivo: {res.get('duracao', 0):.1f} s", flush=True)
     rel = _mostrar(res)
     if aplicar: _aplicar({k: v for k, v in rel.items() if v is not None})

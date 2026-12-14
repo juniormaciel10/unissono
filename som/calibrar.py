@@ -41,7 +41,8 @@ def _rapida(so):
     a, f, r, outro = medir(seg=8, detalhe=True)
     print(f"   {a:.3f} s (força {f:.3f}, ruído {r:.4f}, 2º pico {outro / max(f, 1e-9):.2f})", flush=True)
     if f < 5 * r: print("   sinal fraco: sem valor", flush=True); return None
-    if outro > 0.8 * f: print("   dois picos parecidos: sem valor", flush=True); return None
+    # 2º pico acima de 0,6 do 1º: a medida pode pegar um reflexo (uma caixinha com 0,6-0,75 deu 38 ms de erro)
+    if outro > 0.6 * f: print("   dois picos parecidos: sem valor", flush=True); return None
     return a
 def medir_todos(rapida=True):
     """Mede cada aparelho sozinho e devolve {nome: atraso (s) ou None} e a hora da medida da TV. Não aplica nada."""
@@ -64,13 +65,22 @@ def aplicar(res, t_tv):
     if h and abs(res["TV"] - h[-1][1]) > 0.3:   # a TV saltou (rebuffer): não é deriva; recomeça o histórico
         print("a TV saltou", round(res["TV"] - h[-1][1], 3), "s; deriva zerada", flush=True); h = []; c["deriva_tv_ppm"] = 0.0
     h = h + [[t_tv, res["TV"]]]; c["historico_tv"] = h[-8:]
-    if len(h) >= 2 and h[-1][0] - h[0][0] > 120:
+    # Deriva só com 15 min de histórico: logo depois de ligar a TV anda 15-20 ms e para; duas medidas a 3 min
+    # davam ~370 ppm, e as saídas locais passavam a andar 22 ms por minuto.
+    if len(h) >= 2 and h[-1][0] - h[0][0] > 900:
         a = np.polyfit([x[0] - h[0][0] for x in h], [x[1] for x in h], 1)[0] * 1e6
         if abs(a) < 2000: c["deriva_tv_ppm"] = round(float(a), 1); print("deriva da TV:", c["deriva_tv_ppm"], "ppm")
     c["ref_t"] = time.time()
+    ds = {s["nome"]: (res["TV"] - res[s["nome"]] if res.get(s["nome"]) else None) for s in c["saidas"]}
+    boas = sorted(d for d in ds.values() if d is not None and abs(d) <= 1.0)
+    comum_d = boas[len(boas) // 2] if boas else None
     for s in c["saidas"]:
-        d = res["TV"] - res[s["nome"]] if res.get(s["nome"]) else None
-        if d is None or abs(d) > 1.0: print("ignorado (medida fora do normal):", s["nome"], d); continue
+        d = ds[s["nome"]]
+        if d is None or abs(d) > 1.0:
+            # Sem medida boa: de uma ligação para outra quem muda é a TV, e as locais andam juntas; a saída segue
+            # o deslocamento comum das que mediram, em vez de ficar onde estava.
+            if comum_d is None: print("ignorado (medida fora do normal):", s["nome"], d); continue
+            print("sem medida boa:", s["nome"], "segue o deslocamento das outras", round(comum_d * 1000, 1), "ms"); d = comum_d
         s["extra"] = round(max(s.get("extra", 0.0) + dv + d, 0.05 - c["atraso_base"]), 3)
     comum.salvar(c); print("extras:", {s["nome"]: s["extra"] for s in c["saidas"]})
 def calibrar(rapida=False):

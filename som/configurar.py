@@ -259,13 +259,15 @@ def montar_casa(exemplo, tv, locais, origem, mic, todas_saidas, todos_mics, raiz
     c["svcl"] = (Path(raiz) / "ferramentas" / "svcl.exe").as_posix()
     return c
 
-def montar_eq(exemplo, atual, nomes_saidas):
-    """Parte do eq.json que já existe (não perde ajuste feito à mão) e acrescenta só o que falta."""
+def montar_eq(exemplo, atual, nomes_saidas, pequenas=()):
+    """Parte do eq.json que já existe (não perde ajuste feito à mão) e acrescenta só o que falta. 'pequenas': as
+    saídas Bluetooth, marcadas «caixa_pequena» (sem reforço de grave e com teto de ganho)."""
     e = dict(atual) if atual else {"_como": exemplo.get("_como", "")}
     for k in ("Todas", "TV"):
         if k not in e and k in exemplo: e[k] = exemplo[k]
     for n in nomes_saidas:
         if n not in e: e[n] = {"ganho_db": 0, "filtros": [], "limitador": True}
+        if n in pequenas: e[n].setdefault("caixa_pequena", True)
     return e
 
 # ---------------------------------------------------------------- o assistente
@@ -337,7 +339,7 @@ def executar(argv=None, sc=None, achar_pnp=ler_pnp, achar_tvs=descobrir_rokus, e
     exemplo_eq = json.loads((exemplos / "eq.exemplo.json").read_text(encoding="utf-8"))
     cfg = montar_casa(exemplo_cfg, tv, locais, origem, mic, saidas, mics, RAIZ)
     atual_eq = json.loads(arq_eq.read_text(encoding="utf-8")) if arq_eq.exists() else None
-    eq = montar_eq(exemplo_eq, atual_eq, [s["nome"] for s in cfg["saidas"]])
+    eq = montar_eq(exemplo_eq, atual_eq, [s["nome"] for s in cfg["saidas"]], [s["nome"] for s in cfg["saidas"] if s.get("tipo") == "bluetooth"])
     t_cfg, t_eq = json.dumps(cfg, ensure_ascii=False, indent=1), json.dumps(eq, ensure_ascii=False, indent=1)
 
     mostrar(f"\norigem: {origem['nome']}" + ("" if origem["cabo"] else "  (saída comum: confira que ninguém a ouve)"))

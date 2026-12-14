@@ -9,18 +9,28 @@ Os comandos abaixo rodam na pasta do projeto: `.venv\Scripts\unissono <comando>`
 ## Sincronia
 
 ### Eco entre a TV e as outras saídas
-- Rode `unissono conferir completa` (~2 min; cala um aparelho de cada vez). Ele mede sem mudar nada e sai 0 se tudo está a até 20 ms.
-- Se estiver fora: `unissono calibrar` (a completa, ~6 min) com a música tocando e cada aparelho no volume de uso.
-- O `unissono conferir` sem nada usa os bipes (~11 s, sem calar ninguém), mas é **experimental**. Se ele e o `conferir completa` discordarem, vale o `completa`.
+- Rode `unissono conferir` (~2 min; cala um aparelho de cada vez). Ele mede sem mudar nada e sai 0 se tudo está a até 20 ms. (`conferir completa` é o mesmo.)
+- Se estiver fora: `unissono calibrar rapida` (~31 s) ou `unissono calibrar` (a completa, ~6 min), com a música tocando e cada aparelho no volume de uso.
+- O `unissono conferir bipes` usa os bipes (~11 s, sem calar ninguém), mas é **experimental**: com muitas saídas perto do microfone, já aceitou número errado. Se ele e o `conferir` discordarem, vale o `conferir`.
+
+### Eco que volta minutos depois de sincronizar
+- Sintoma: a sincronia fica certa e, minutos depois, a TV salta uns 0,3–0,4 s e o eco volta. O `registro/ligar.log` mostra a mensagem «captura perdeu N ms».
+- Causa: quando o PC está ocupado, o Windows às vezes descarta um trecho da origem antes de o Uníssono ler. Antes, esse trecho simplesmente faltava: o som chegava à TV mais devagar que o tempo real, o buffer dela esvaziava e ela recarregava, saltando, enquanto as saídas locais não saltavam.
+- Agora (*experimental*), o Uníssono percebe a perda e põe **silêncio do mesmo tamanho** no lugar, na TV e nas saídas locais: todos seguem no ritmo do relógio e ninguém sai do lugar. Foi provado só no teste sem som (`testes/teste_relogio.py`); a prova de 1 h tocando ainda falta.
+- Se ainda acontecer: feche o que pesa no PC, rode `unissono conferir` e, se preciso, `unissono calibrar rapida`. Se o eco voltar sempre, abra uma *issue* com o relatório do `unissono provar` e o trecho do `ligar.log`.
 
 ### Fica bom e, depois de um tempo, sai do lugar
-- A TV não mantém o atraso sempre igual: logo depois de ligar ela ainda «anda» uns 15–20 ms por alguns minutos, e às vezes anda um pouco mais com o tempo.
-- Espere ~3 min depois de ligar antes de calibrar.
-- Se sair do lugar com o uso, recalibre. A checagem automática a cada 10 min (pelos bipes) tenta corrigir isso, mas é **experimental**; para desligá-la, ponha `"checagem_min": 0` no `casa.json`.
+- A TV não mantém o atraso sempre igual: logo depois de ligar ela ainda «anda» uns 15–20 ms por alguns minutos e, depois de assentar, anda num ritmo quase constante (da ordem de 20 ms a cada 15 min).
+- A checagem pela âncora (*experimental*) cuida disso: mede a TV contra uma saída de medida limpa aos 15 e 30 min e depois a cada 60 min, aprende o ritmo da TV e faz as saídas locais acompanharem entre uma checagem e outra.
+- Espere ~3 min depois de ligar antes de calibrar à mão. Se sair do lugar mesmo assim, rode `unissono conferir` e, se preciso, `unissono calibrar rapida`.
+
+### De vez em quando, só uma saída toca por ~1 min
+- É a checagem pela âncora: ela cala as outras saídas enquanto mede a TV e a âncora (~1 min), ao ligar, ~2,5 min depois, aos 15 e 30 min e depois a cada 60 min.
+- Para escolher a âncora: `"ancora": "<nome da saída>"` no `casa.json` (de preferência os alto-falantes do PC, perto do microfone). Para desligar a checagem periódica: `"checagem_min": 0`.
 
 ### Desliguei e liguei de novo, e a sincronia mudou
 - É esperado: cada vez que o `ligar` abre, a TV monta um buffer de tamanho um pouco diferente (até ~100 ms de diferença).
-- O `iniciar` já tenta acertar a TV pelos bipes ao ligar (**experimental**). Se o `registro/ligar.log` não disser «sincronizado», rode `unissono conferir completa` e, se preciso, `unissono calibrar`.
+- O `iniciar` religa com a calibração salva e acerta a TV sozinho pela âncora (*experimental*), com um ajuste fino ~2,5 min depois. Se o `registro/ligar.log` não disser «sincronizado» e «ajuste fino», rode `unissono conferir` e, se preciso, `unissono calibrar`.
 
 ### A calibração mede valores absurdos (vários segundos, «força» muito baixa)
 - A música precisa estar **tocando** no app de música durante a calibração. Com o app fechado ou pausado, a medida é descartada («origem em silêncio: a música está tocando?»).
@@ -28,7 +38,7 @@ Os comandos abaixo rodam na pasta do projeto: `.venv\Scripts\unissono <comando>`
 - Uma caixinha que o microfone «não ouve» mesmo estando perto: veja «Caixinha nova não toca» abaixo.
 
 ### Uma saída para de tocar por alguns segundos durante a calibração
-- Não é defeito: `calibrar`, `calibrar rapida` e `conferir completa` calam um aparelho de cada vez para medir.
+- Não é defeito: `calibrar`, `calibrar rapida`, `conferir` e a checagem pela âncora calam aparelhos para medir.
 - Se uma medição for interrompida no meio, o aparelho volta sozinho em até 90 s. `unissono desligar` também tira todos os mudos.
 
 ---
@@ -45,6 +55,11 @@ Os comandos abaixo rodam na pasta do projeto: `.venv\Scripts\unissono <comando>`
 - A rede do PC precisa estar como **Privada** (Configurações > Rede e Internet).
 - Se alguém recusou um dia o aviso do firewall para o Python, o Windows guarda uma regra que **bloqueia** o programa e vence a liberação. Apague essa regra em Segurança do Windows > Firewall > Configurações avançadas > Regras de Entrada (procure por «python»).
 
+### O programa parou numa casa sem TV
+- Numa versão antiga, o codificador da TV abria mesmo sem TV, podia cair sem ninguém ouvindo e levava o `ligar` junto.
+- Agora, com `"tv": {"tipo": "nenhuma"}` no `casa.json` (o `configurar --sem-tv` grava assim), o codificador nem abre e só as saídas locais tocam (*experimental*). Se você não usa TV, confira que o `casa.json` está assim.
+- Com TV, se o codificador dela cair, as saídas locais seguem tocando e fica um aviso no `unissono estado`: desligue e ligue de novo para a TV voltar.
+
 ### Outra Roku da casa começou a tocar, ou alguém de fora pediu o som
 - O Uníssono só atende o próprio PC e a TV cujo serial está no `casa.json`. Pedidos de outros aparelhos são recusados e viram um aviso no `unissono estado`.
 - Sem TV no `casa.json`, ele nunca procura nem comanda uma Roku da rede.
@@ -55,7 +70,7 @@ Os comandos abaixo rodam na pasta do projeto: `.venv\Scripts\unissono <comando>`
 
 ### A caixinha caiu (bateria, distância) e voltou
 - Ela volta a tocar sozinha quando o Windows a reconecta, e o volume do Windows dela volta a 100%.
-- O atraso dela pode mudar ~30 ms na reconexão: rode `unissono conferir completa` e, se passar de 20 ms, `unissono calibrar`.
+- O atraso dela pode mudar ~30 ms na reconexão: rode `unissono conferir` e, se passar de 20 ms, `unissono calibrar rapida`.
 
 ### A caixinha está muito baixa depois de reconectar
 - O Windows às vezes baixa o volume dela ao reconectar. Se o `casa.json` tem o `svcl_id` e o `volume_windows` dela (o `configurar` já grava), o volume volta sozinho.
@@ -68,9 +83,17 @@ Os comandos abaixo rodam na pasta do projeto: `.venv\Scripts\unissono <comando>`
 ### Conectei uma caixinha nova e o Windows passou a tocar tudo nela
 - O Windows costuma pôr o aparelho novo como saída padrão. Volte o padrão em Configurações > Sistema > Som (ou `svcl /SetDefault "<id>" all`); senão, o `desligar` devolve o app de música para ela.
 
-### Estalos e «estouros» na caixinha pequena
-- O reforço de grave se soma: o do canal geral («Todas») mais o do aparelho. Uma caixinha pequena não aguenta e distorce, mesmo com o limitador (ele só segura o pico do sinal, não o que o alto-falante suporta).
-- Mantenha a soma do reforço de grave até ~+5 dB e corte o subgrave nela: `["lowshelf", 55, -8, 0.7]` no `eq.json`. Caixinha pequena não serve de subwoofer.
+### Caixinha chiando ou estalando
+- **Primeiro, proteja a caixinha:** cale a saída (`"mudo": true` no `eq.json`, vale na hora) e baixe o `ganho_db`. Grave pesado e ganho alto por muito tempo podem estragar uma caixinha pequena.
+- **Estalos com grave forte:** o reforço de grave se soma, o do canal geral («Todas») mais o do aparelho. A caixinha pequena não aguenta e distorce, mesmo com o limitador (ele só segura o pico do sinal, não o que o alto-falante suporta). Volte à EQ plana de fábrica. A trava da caixinha pequena (`"caixa_pequena": true`, ou saída de tipo `bluetooth`) já impede grave acima do original e mais de +3 dB no resto.
+- **Chiado em todas as saídas ao mesmo tempo:** confira se cada aparelho, tocando direto (sem o Uníssono), está limpo. Cada saída só corrige a própria hora quando sai mais de 30 ms do lugar, porque cada correção pula amostras e soa como um estalo (com uma folga de 3 ms, ela corrigia toda hora e chiava). Se estiver limpo direto e chiar pelo Uníssono, abra uma *issue* com o relatório do `unissono provar`.
+- Se o chiado continuar mesmo com a caixinha tocando direto do celular, pode ser o alto-falante (ou o rádio Bluetooth) dela.
+
+### A caixinha pequena não toca grave
+- É do tamanho dela: uma caixinha Bluetooth pequena costuma tocar limpo só de ~150–250 Hz para cima. Abaixo disso, ela distorce, e o subgrave nem chega ao microfone.
+- Ela não serve de subwoofer, e somar grave nela é o que faz estalar. A trava da caixinha pequena não deixa o grave passar do original.
+- Para usá-la «como sub» sem estourar, só cortes: meça com `testes/medir_thd.py <saída>`, corte abaixo da frequência limpa com `["highpass", f, 0, 0.707]` repetido 3 vezes e ponha um `"limitador_teto_db"`; confira com `testes/prova_grave.py <saída>` (veja o [README](../README.md#caixinha-pequena-protegida)). Os dois **calam as outras saídas e tocam tons e grave pesado**: rode só quando ninguém estiver ouvindo.
+- Grave de verdade vem da TV ou de uma caixa grande.
 
 ### Distorce ao subir o volume
 - Ligue o limitador na saída (`"limitador": true` no `eq.json`).
@@ -86,6 +109,10 @@ Os comandos abaixo rodam na pasta do projeto: `.venv\Scripts\unissono <comando>`
 
 ### Pausei (ou mudei o volume) e demorou para mudar
 - É o atraso do sistema: tudo sai ~1,5–2 s depois, para acompanhar a TV. Por isso não serve para vídeo, chamada ou jogo.
+
+### Quero o som de um vídeo do navegador em todos os aparelhos
+- Ponha `"apps_extra": ["msedge.exe"]` (ou o executável do seu navegador) no `casa.json` (*experimental*): o `ligar` prende esse app na origem junto com o de música e o `desligar` devolve todos.
+- O vídeo fica **~1–2 s fora de sincronia** com o som, porque o som espera pela TV.
 
 ---
 

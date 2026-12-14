@@ -73,7 +73,7 @@ def estado():
     confs = sorted(glob.glob(str(comum.LOG / "conferir-*.json")))
     if confs:
         d = comum.ler_json(confs[-1]) or {}
-        dif = ", ".join(f"{k} {v * 1000:+.0f} ms" for k, v in d.get("diferenca_para_TV_s", {}).items() if k != "TV")
+        dif = ", ".join(f"{k} " + ("sem medida" if v is None else f"{v * 1000:+.0f} ms") for k, v in (d.get("diferenca_para_TV_s") or {}).items() if k != "TV")
         print(f"última conferência: {d.get('quando', '?')} {'PASSOU' if d.get('passou') else 'NÃO PASSOU'} ({dif})")
     avisos = []
     try:

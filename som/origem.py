@@ -34,13 +34,16 @@ def checar_origem(c):
     return alto
 def prender(c, pid):
     """Aponta o app de música para a origem e anota quem é o dono da rota (o 'ligar')."""
-    _svcl(c, "/SetAppDefault", c["origem_svcl"], "all", c["app_musica"])
-    comum.gravar_json(ROTA, {"app": c["app_musica"], "origem": c["origem_svcl"], "pid": pid, "quando": time.time()})
+    apps = [c["app_musica"]] + list(c.get("apps_extra", []))   # ex.: "msedge.exe" para vídeo do navegador
+    for app in apps: _svcl(c, "/SetAppDefault", c["origem_svcl"], "all", app)
+    comum.gravar_json(ROTA, {"app": c["app_musica"], "apps": apps, "origem": c["origem_svcl"], "pid": pid, "quando": time.time()})
     print("música presa na origem:", c["origem_svcl"], flush=True)
 def devolver(c=None, motivo=""):
     """Devolve o app ao aparelho padrão do Windows e apaga a rota."""
     c = c or comum.cfg()
-    _svcl(c, "/SetAppDefault", "DefaultRenderDevice", "all", c["app_musica"])
+    r = comum.ler_json(ROTA) or {}   # devolve todo app que o 'ligar' prendeu, não só o de música
+    for app in dict.fromkeys([c["app_musica"]] + list(c.get("apps_extra", [])) + list(r.get("apps", []))):
+        _svcl(c, "/SetAppDefault", "DefaultRenderDevice", "all", app)
     for a in (ROTA, ROTA.with_suffix(".json.bak")):   # a .bak também: a leitura cai nela e acharia uma rota velha
         try: a.unlink()
         except OSError: pass

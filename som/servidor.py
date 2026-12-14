@@ -62,6 +62,34 @@ def aviso(msg):
     except OSError: pass
 TV_PEDIU = comum.LOG / "tv-pediu.json"   # último pedido do som feito pela TV
 BIPES = comum.LOG / "bipes.json"   # plano de bipes da calibração; some quando ela termina
+DUCK = 10 ** (-10 / 20)   # quanto a música abaixa enquanto os bipes tocam
+FOLGA = 0.03              # s: erro de hora tolerado numa saída local antes de corrigir (para cada lado). 3 ms dava estalos: a leitura da fila do aparelho varia mais que isso e cada correção pulava amostras
+class Relogio:
+    """Linha do tempo da origem por contagem de amostras, sem deixar a captura perder o ritmo.
+    Nos primeiros 10 s, ancora no pedaço que chegou mais cedo. Depois, quando o 'ligar' atrasa a leitura e o
+    Windows descarta amostras («data discontinuity»), a contagem fica para trás do relógio de vez. Antes, o buraco só
+    era tratado acima de ~1,3 s; abaixo disso, o som da TV chegava mais devagar que o tempo real, o buffer dela
+    esvaziava e ela recarregava, saltando 0,3-0,4 s, enquanto as locais não saltavam (eco). Agora: se o MENOR
+    atraso da captura na última 'janela' passa de 'minimo', faltam amostras de verdade (o tremor da leitura não
+    sustenta um mínimo alto), e o buraco é preenchido com silêncio do mesmo tamanho: a TV e as locais recebem o som
+    no ritmo do relógio, e ninguém sai do lugar."""
+    def __init__(self, R, janela=1.0, minimo=0.015, ancora_s=10.0):
+        self.R, self.janela, self.minimo, self.ancora_s = R, janela, minimo, ancora_s
+        self.t0 = self.ini = None; self.k = 0; self.hist = collections.deque(); self.preenchido = 0
+    def passo(self, agora, n):
+        """Chamado a cada pedaço de n amostras que chega. Devolve (ts do pedaço, amostras de silêncio a pôr antes dele)."""
+        buraco = 0
+        if self.t0 is None: self.t0 = self.ini = agora
+        elif agora - self.ini < self.ancora_s: self.t0 = min(self.t0, agora - self.k / self.R)
+        else:
+            self.hist.append((agora, agora - (self.t0 + self.k / self.R)))   # mesma conta da âncora (início do pedaço)
+            while agora - self.hist[0][0] > self.janela: self.hist.popleft()
+            if len(self.hist) * n / self.R >= 0.8 * self.janela:
+                m = min(a for _, a in self.hist)
+                if m > self.minimo:
+                    buraco = int(round(m * self.R)); self.k += buraco; self.preenchido += buraco; self.hist.clear()
+        ts = self.t0 + self.k / self.R; self.k += n
+        return ts, buraco
 class Bipes:
     """Soma o bipe de uma saída ao som dela, depois da EQ, no instante do plano (linha do tempo da origem). Relê o
     plano quando o arquivo muda; sem arquivo, não soma nada. Uma por thread (TV e cada saída local)."""
@@ -77,10 +105,19 @@ class Bipes:
             self.ev, self.nivel, self.niveis = d.get("eventos", []), float(d.get("nivel", 0.2)), d.get("niveis", {})
     def somar(self, saida, t_ini, y, R):
         self._ler()
-        ts = [e["t"] for e in self.ev if e["saida"] == saida]
-        if not ts or t_ini > max(ts) + 0.2 or t_ini + len(y) / R < min(ts) - 0.01: return y
+        ts = [e["t"] for e in self.ev]
+        if not ts or t_ini > max(ts) + 0.5 or t_ini + len(y) / R < min(ts) - 0.3: return y
+        # Enquanto os bipes tocam (~10 s), a música de TODAS as saídas abaixa 10 dB (na mesma linha do tempo, então
+        # junto na sala): com duas caixinhas perto do microfone, o bipe da TV ficava abaixo de 17 dB e a referência
+        # caía. Ninguém fica mudo.
+        y = y * np.float32(DUCK)
         from .bipes import som_do_bloco
-        return np.clip(y + som_do_bloco(self.ev, saida, t_ini, len(y), R, float(self.niveis.get(saida, self.nivel)))[:, None], -1, 1).astype(np.float32)
+        b = som_do_bloco(self.ev, saida, t_ini, len(y), R, float(self.niveis.get(saida, self.nivel)))[:, None]
+        # Música alta + bipe passava de 1 e era cortada seco: o bipe da TV saía deformado e as rodadas não batiam.
+        # Nesse bloco, a música abaixa o necessário para o bipe caber inteiro, sem corte.
+        pb, py = float(np.abs(b).max()), float(np.abs(y).max()) if len(y) else 0.0
+        if pb > 0 and py + pb > 0.98: y = y * np.float32(max(0.0, 0.98 - pb) / max(py, 1e-9))
+        return np.clip(y + b, -1, 1).astype(np.float32)
 def tocar_saida(nome, f, estado, R, alto_falantes=None, ajustes=_ajustes, ao_voltar=None, eq=None):
     """Toca uma saída local no atraso certo. Se o aparelho cai (Bluetooth que desliga, cabo tirado), avisa, joga fora o
     som que chegaria a ele (a linha do tempo continua) e reabre sozinho quando o Windows o devolver, sem reiniciar o
@@ -113,9 +150,15 @@ def tocar_saida(nome, f, estado, R, alto_falantes=None, ajustes=_ajustes, ao_vol
                     soa = time.monotonic() + pl.currentpadding / R
                     if soa < alvo - 0.02: time.sleep(min(0.01, alvo - soa - 0.02)); continue
                     f.popleft()
-                    if soa - alvo > 0.03: continue   # atrasado: descarta, senão um atraso menor nunca vale
-                    if alvo - soa > 0.001: pl.play(np.zeros((int((alvo - soa) * R), 2), np.float32))   # adiantado: silêncio na medida
-                    pl.play(bp.somar(nome, t, eq.aplicar(d), R))
+                    erro = soa - alvo   # > 0: atrasado; < 0: adiantado
+                    if erro > 0.03: continue   # muito atrasado: descarta o pedaço inteiro
+                    y = bp.somar(nome, t, eq.aplicar(d), R)
+                    # Correção simétrica, à amostra: antes o adiantado virava silêncio já a 1 ms, mas o atrasado só era
+                    # corrigido a 30 ms, então cada saída escorregava para trás até 30 ms e voltava num salto. Com FOLGA igual ao limite
+                    # de descarte (30 ms), na prática o atrasado acima de 30 ms é descartado inteiro e o adiantado ganha silêncio.
+                    if erro > FOLGA: y = y[int((erro - FOLGA / 2) * R):]   # atrasado: pula as amostras que sobram
+                    elif -erro > FOLGA: pl.play(np.zeros((int((-erro - FOLGA / 2) * R), 2), np.float32))   # adiantado: silêncio
+                    if len(y): pl.play(y)
         except (Exception, SystemExit) as e:
             if not caiu: caiu = True; aviso(f"saída {nome} caiu ({type(e).__name__}: {e}); reabre sozinha quando o Windows a devolver")
             f.clear(); time.sleep(2)
@@ -123,17 +166,19 @@ def rodar():
     c = comum.cfg(); ip = meu_ip(c.get("tv_ip")); R = comum.TAXA
     saidas = [s["nome"] for s in c["saidas"]]; filas = {n: collections.deque() for n in saidas}
     estado = {"base": c["atraso_base"], "extra": {}, "t": 0}
+    tem_tv = comum.tv(c)["tipo"] != "nenhuma"   # sem TV, nada de MP3: o ffmpeg sem ninguém ouvindo caiu e levou o 'ligar'
     def capturar():
-        ff = subprocess.Popen([comum.ffmpeg(), "-loglevel", "error", "-f", "s16le", "-ar", str(R), "-ac", "2", "-i", "pipe:0",
-                               "-codec:a", "libmp3lame", "-b:a", "192k", "-f", "mp3", "pipe:1"],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=0x08000000)
-        def saida():
-            while True:
-                p = ff.stdout.read(4096)
-                if not p: break
-                with trava:
-                    for q in list(clientes): q.append(p)
-        threading.Thread(target=saida, daemon=True).start()
+        if tem_tv:
+            ff = subprocess.Popen([comum.ffmpeg(), "-loglevel", "error", "-f", "s16le", "-ar", str(R), "-ac", "2", "-i", "pipe:0",
+                                   "-codec:a", "libmp3lame", "-b:a", "192k", "-f", "mp3", "pipe:1"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=0x08000000)
+            def saida():
+                while True:
+                    p = ff.stdout.read(4096)
+                    if not p: break
+                    with trava:
+                        for q in list(clientes): q.append(p)
+            threading.Thread(target=saida, daemon=True).start()
         alto = next(a for a in sc.all_speakers() if c["origem"] in a.name)
         def silencio():
             # O loopback do Windows para de entregar amostras quando nada toca (o intervalo entre músicas).
@@ -146,33 +191,32 @@ def rodar():
         print("origem:", alto.name, flush=True)
         paraTV = collections.deque(); bptv = Bipes()
         def codificar():
-            while True:
-                if not paraTV: time.sleep(0.005); continue
-                t_d, d = paraTV.popleft()
-                ff.stdin.write((np.clip(bptv.somar("TV", t_d, eqtv.aplicar(d), R), -1, 1) * 32767).astype("<i2").tobytes())
-        threading.Thread(target=codificar, daemon=True).start()
+            try:
+                while True:
+                    if not paraTV: time.sleep(0.005); continue
+                    t_d, d = paraTV.popleft()
+                    ff.stdin.write((np.clip(bptv.somar("TV", t_d, eqtv.aplicar(d), R), -1, 1) * 32767).astype("<i2").tobytes())
+            except (Exception, SystemExit) as e:   # o codificador da TV caiu: as locais seguem tocando
+                aviso(f"o som da TV parou ({type(e).__name__}: {e}); as outras saídas seguem. Religue para a TV voltar")
+                tv_viva[0] = False; paraTV.clear()
+        tv_viva = [tem_tv]
+        if tem_tv: threading.Thread(target=codificar, daemon=True).start()
         # Relógio por contagem de amostras (não pela hora da captura): a TV toca as amostras no ritmo dela,
         # então as saídas locais seguem a mesma linha do tempo, mesmo com falhas ou ritmo diferente da origem.
-        t0, k = None, 0; limite_ancora = max(0.3, c["atraso_base"] - 0.15)
+        rel = Relogio(R); ultimo_aviso = 0.0
         with mic.recorder(samplerate=R, channels=2, blocksize=4800) as rec:
             while True:
                 d = rec.record(numframes=R // 50)
-                agora = time.monotonic()
-                if t0 is None: t0 = t_ini = agora
-                # Âncora pelo mínimo: nos primeiros 10 s, o relógio fica no pedaço que chegou mais cedo em
-                # relação às amostras contadas. A 1ª chegada sozinha pode vir atrasada por acaso, e esse acaso mudava o
-                # atraso das locais de uma ligação para outra (até 21 ms em 5 ligações).
-                elif agora - t_ini < 10: t0 = min(t0, agora - k / R)
-                ts = t0 + k / R; k += len(d)
-                atraso_cap = time.monotonic() - (ts + len(d) / R)
-                # Âncora mínima: a TV segue contando amostras, então uma falha menor que o atraso da TV é
-                # absorvida sem mexer no relógio (as locais ainda têm tempo de tocar no lugar). Só reancora quando a falha
-                # passa disso, e aí sempre avisa: as locais saem do lugar em relação à TV.
-                if atraso_cap > limite_ancora:
-                    t0 += atraso_cap; ts += atraso_cap
-                    aviso(f"a origem perdeu {atraso_cap:.2f} s de som: relógio reancorado; confira com 'som conferir completa'")
+                ts, buraco = rel.passo(time.monotonic(), len(d))
+                if buraco:   # amostras perdidas: silêncio do mesmo tamanho, no lugar delas
+                    z = np.zeros((buraco, d.shape[1]), np.float32); tz = ts - buraco / R
+                    for f in filas.values(): f.append((tz, z))
+                    if tv_viva[0]: paraTV.append((tz, z))
+                    print(time.strftime("%H:%M:%S"), f"captura perdeu {1000 * buraco / R:.0f} ms: preenchido com silêncio", flush=True)
+                    if buraco / R > 0.3 and time.monotonic() - ultimo_aviso > 600:
+                        ultimo_aviso = time.monotonic(); aviso(f"a origem perdeu {buraco / R:.2f} s de som (preenchido com silêncio)")
                 for f in filas.values(): f.append((ts, d))
-                paraTV.append((ts, d))
+                if tv_viva[0]: paraTV.append((ts, d))
     def ao_voltar(nome):   # o Windows costuma devolver a Bluetooth com o volume baixo (visto: 100% -> 67%)
         s = next((s for s in comum.cfg()["saidas"] if s["nome"] == nome), {})
         if s.get("svcl_id"):

@@ -7,7 +7,7 @@ usuário avisado. Passos:
   2. guarda o casa.json em casa.json.antes-cabo-<data> e troca a origem para o cabo (nome e id do svcl);
   3. som verificar (só informa); testes/teste_origem.py (o app vai ao cabo e volta; o bipe na origem ninguém ouve);
   4. som desligar + som iniciar; espera a checagem ao ligar («sincronizado: N s» no registro);
-  5. som conferir (bipes) e som conferir completa (controle): as duas a até 20 ms.
+  5. som conferir (completa, cala um aparelho de cada vez): todas a até 20 ms.
 Se qualquer passo falhar: volta o casa.json de antes, religa e sai 1. Passou: fica com o cabo e sai 0.
 Uso (na pasta do projeto): .venv/Scripts/python.exe testes/prova_cabo.py [--instalar]"""
 import os, shutil, subprocess, sys, time, datetime
@@ -71,8 +71,7 @@ def main():
     if ok:
         som("desligar"); ok = passo("iniciar", som("iniciar") == 0)
     ok = ok and passo("sincronizado ao ligar", esperar_sincronizado())
-    ok = ok and passo("conferir pelos bipes <= 20 ms", som("conferir") == 0)
-    ok = ok and passo("conferir completa <= 20 ms (avise: cala um aparelho de cada vez)", som("conferir", "completa") == 0)
+    ok = ok and passo("conferir <= 20 ms (cala um aparelho de cada vez)", som("conferir") == 0)
     if ok:
         print("\nPASSOU: a casa fica com o cabo virtual como origem. A cópia de antes:", copia); return 0
     print("\nFALHOU: voltando o casa.json de antes e religando", flush=True)

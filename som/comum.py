@@ -16,7 +16,7 @@ LOG.mkdir(parents=True, exist_ok=True)
 PARAR = LOG / "parar"   # criado pelo 'desligar': o 'ligar' vê e sai pelo caminho limpo
 MUDOS = LOG / "mudos.json"
 TAXA = 48000
-CHAVES_ESTADO = ("historico_tv", "ref_t", "deriva_tv_ppm", "tv_ip")
+CHAVES_ESTADO = ("historico_tv", "ref_t", "deriva_tv_ppm", "tv_ip", "hist_ancora")
 def gravar_json(arq, obj):
     """Grava sem nunca deixar o arquivo pela metade: escreve ao lado, guarda o anterior em .bak e troca de uma vez."""
     arq = Path(arq); txt = json.dumps(obj, ensure_ascii=False, indent=1)
@@ -92,9 +92,10 @@ def microfone(c):
 def validade_mudo():
     return float(os.environ.get("UNISSONO_MUDO_VALIDADE", "90"))
 def definir_mudos(nomes, validade=None):
-    if not nomes:
-        try: MUDOS.unlink()
-        except OSError: pass
+    if not nomes:   # tira também a .bak: senão o ler_json cai nela e mostra mudos velhos
+        for a in (MUDOS, MUDOS.with_suffix(".json.bak")):
+            try: a.unlink()
+            except OSError: pass
         return
     gravar_json(MUDOS, {"mudos": sorted(nomes), "ate": time.time() + (validade or validade_mudo())})
 def ler_mudos():

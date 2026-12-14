@@ -19,9 +19,9 @@ def _folgas(seg=20):
         e = EQ(comum.EQ, n, R); y = np.concatenate([e.aplicar(x[i:i + 960]) for i in range(0, len(x), 960)])
         p = float(np.abs(y).max()); res[n] = {"pico": round(p, 3), "folga_db": round(-20 * np.log10(max(p, 1e-9)), 1)}
     return res
-def conferir(metodo="bipes"):
-    """metodo 'bipes' (padrão, ~11 s, ninguém fica mudo; o mesmo critério do calibrar) ou 'completa' (calar um de cada
-    vez, 2 x 12 s por aparelho). Bipes sem valor em alguma saída: cai para a completa."""
+def conferir(metodo="completa"):
+    """metodo 'completa' (padrão, provado: calar um de cada vez, 2 x 12 s por aparelho) ou 'bipes' (experimental, ~11 s,
+    ninguém fica mudo). Bipes sem valor em alguma saída: cai para a completa."""
     c = comum.cfg(); todos = ["TV"] + [s["nome"] for s in c["saidas"]]; med = {}; dif = None
     if metodo == "bipes":
         from .calibrar_bipes import calibrar as bipes

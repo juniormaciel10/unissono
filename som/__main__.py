@@ -5,11 +5,11 @@
   python -m som estado     está ligado? desde quando, última conferência e avisos (com o que fazer)
   python -m som atalho     cria na Área de Trabalho «Uníssono» (liga) e «Uníssono - desligar»
   python -m som calibrar [bipes|rapida|completa|arquivo <f>]   sincroniza pelo microfone (com o 'ligar' rodando):
-                           bipes = cada saída bipa por cima da música, ~10 s, ninguém fica mudo (cai para a rápida no que falhar);
+                           bipes = experimental: cada saída bipa por cima da música, ~10 s, ninguém fica mudo (cai para a rápida no que falhar);
                            rapida = uma passada calando um de cada vez, ~31 s; arquivo = gravação do celular feita durante 'som bipes'
   python -m som bipes      só toca os bipes (para o celular gravar; depois 'som calibrar arquivo <gravação>')
-  python -m som conferir [completa]   teste de volta sem aplicar nada (sai 0 se tudo a até 20 ms): pelos bipes (~11 s);
-                           completa = calando um de cada vez (~2 min)
+  python -m som conferir [bipes]   teste de volta sem aplicar nada (sai 0 se tudo a até 20 ms): calando um de cada
+                           vez (~2 min); bipes = experimental, ~11 s, ninguém fica mudo
   python -m som medir      um atraso medido pelo microfone
   python -m som tv         só reabre o «Som do notebook» na TV
   python -m som gravar [min]          grava a origem (para conferir com o celular)
@@ -61,7 +61,7 @@ if cmd == "ligar":
     import os
     from . import servidor, uso
     uso.travar(); uso.sem_suspensao()   # um 'ligar' só por casa; o PC não dorme enquanto toca
-    c0 = comum.cfg(); c0["historico_tv"] = []; c0["deriva_tv_ppm"] = 0.0; comum.salvar(c0)   # reiniciar muda o atraso da TV: histórico novo
+    c0 = comum.cfg(); c0["historico_tv"] = []; c0["hist_ancora"] = []; c0["deriva_tv_ppm"] = 0.0; comum.salvar(c0)   # reiniciar muda o atraso da TV: histórico novo
     import signal
     def _parar(*_): raise KeyboardInterrupt   # Ctrl+Break e fechar o console também passam pelo finally
     for sig in ("SIGBREAK", "SIGTERM"):
@@ -99,7 +99,7 @@ elif cmd == "calibrar":
         else: calibrar(); calibrar()
 elif cmd == "conferir":
     from .conferir import conferir
-    sys.exit(0 if conferir("completa" if len(sys.argv) > 2 and sys.argv[2] == "completa" else "bipes") else 1)
+    sys.exit(0 if conferir("bipes" if len(sys.argv) > 2 and sys.argv[2] == "bipes" else "completa") else 1)
 elif cmd == "verificar":
     from .verificar import verificar; sys.exit(0 if verificar() else 1)
 elif cmd == "configurar":

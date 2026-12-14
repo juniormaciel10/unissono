@@ -21,6 +21,7 @@ Você toca a música no PC (Spotify, YouTube Music, o que for) e ela sai **junto
 - [Como funciona](#como-funciona)
 - [Comandos](#comandos)
 - [Equalização e perfis](#equalização-e-perfis)
+- [Outras opções do casa.json](#outras-opções-do-casajson)
 - [Para que serve e para que não serve](#para-que-serve-e-para-que-não-serve)
 - [Provado, experimental e não suportado](#provado-experimental-e-não-suportado)
 - [Problemas comuns](#problemas-comuns)
@@ -71,7 +72,7 @@ Todos os comandos rodam na pasta do projeto:
 
 - O `configurar` grava `casa.json` e `eq.json`, que ficam **só no seu PC** (fora do git). Ele nunca troca um `casa.json` que já existe sem `--forcar`; com `--simular`, só mostra o que gravaria.
 - **Antes de calibrar:** a música tem de estar tocando e cada aparelho no volume em que você vai ouvir. A calibração **cala um aparelho de cada vez** por alguns segundos: é normal.
-- Depois disso, no dia a dia, basta o atalho «Uníssono» (ou `unissono iniciar`) e dar play no app de música. Para parar: «Uníssono - desligar» (ou `unissono desligar`), que devolve o app de música ao aparelho de som padrão.
+- Depois disso, no dia a dia, basta o atalho «Uníssono» (ou `unissono iniciar`) e dar play no app de música. Ao ligar, o Uníssono parte da calibração salva e confere a TV sozinho (veja [a checagem pela âncora](#a-checagem-pela-âncora)). Para parar: «Uníssono - desligar» (ou `unissono desligar`), que devolve o app de música ao aparelho de som padrão.
 
 ## Como funciona
 
@@ -80,10 +81,19 @@ Todos os comandos rodam na pasta do projeto:
 1. O app de música toca numa **origem**: uma saída do Windows que ninguém ouve.
 2. O Uníssono **captura** esse som e:
    - manda para a **TV** como MP3 ao vivo, por um **servidor de mídia DLNA** próprio («Notebook» → «Som do notebook»), que ele mesmo abre no **Roku Media Player** pelo controle de rede da Roku;
-   - toca nas **saídas locais** (caixinhas, alto-falantes do PC) com o **mesmo atraso da TV**, mais um ajuste fino por aparelho.
+   - toca nas **saídas locais** (caixinhas, alto-falantes do PC) com o **mesmo atraso da TV**, mais um ajuste fino por aparelho. Cada saída confere a própria hora o tempo todo e só corrige quando sai mais de **30 ms** do lugar: uma folga menor (3 ms) fazia a saída corrigir toda hora, e cada correção era um estalo.
 3. A TV é sempre a mais lenta (~1,5–2 s de buffer), então ela é a **referência**: todos os outros esperam por ela.
 4. O **microfone** do PC ouve cada aparelho e o `calibrar` acerta o atraso de cada um.
 5. Cada aparelho passa pela sua **equalização** (de fase linear: mexer nela não muda a sincronia) e por um **limitador**.
+6. Ao ligar e de tempos em tempos, a **checagem pela âncora** mede a TV contra uma saída de medida limpa e desloca todas as saídas locais juntas.
+
+### A checagem pela âncora
+*Experimental.* De uma ligação para outra, quem muda de atraso é a TV; as saídas locais andam juntas. Por isso, ao ligar, o Uníssono não recalibra tudo: mede só a **TV** e **uma saída de medida limpa** (a «âncora»; em geral os alto-falantes do PC, perto do microfone), 2 × 12 s cada, e desloca todas as saídas locais pelo mesmo tanto. Leva ~1 min, e **as outras saídas ficam caladas enquanto ela mede**.
+
+- **Ao ligar:** a checagem logo que a TV entra e um ajuste fino ~2,5 min depois (no começo a TV ainda «anda» uns 15–20 ms).
+- **Enquanto toca:** de novo aos **15** e **30 min** e depois **a cada 60 min**. Depois de assentar, a TV anda num ritmo quase constante (da ordem de 20 ms a cada 15 min); a soma das correções dá esse **ritmo da TV**, e as saídas locais passam a acompanhá-lo sozinhas entre uma checagem e outra.
+- **Ajustes no `casa.json`:** `"ancora": "<nome da saída>"` escolhe a âncora; `"checagem_min": N` fixa o intervalo (0 desliga a checagem periódica); `"checagem": "rapida"` mede todas as saídas pela calibração rápida; `"checagem": "bipes"` usa os bipes (experimental, sem calar ninguém). Com esses dois, a checagem periódica só roda se houver `checagem_min`.
+- Ainda falta a prova longa (várias ligações seguidas e 1 h tocando, com conferência a cada 15 min). Se o `registro/ligar.log` não disser «sincronizado», rode `unissono conferir`.
 
 Detalhes técnicos em [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md).
 
@@ -102,8 +112,8 @@ Detalhes técnicos em [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md).
 | `calibrar` | **calibração completa** pelo microfone (~6 min; cala um aparelho de cada vez) |
 | `calibrar rapida` | uma passada só (~31 s); menos precisa |
 | `calibrar bipes` | *experimental:* bipes por cima da música, ~10 s, sem calar ninguém |
-| `conferir completa` | **teste de volta**: mede sem mudar nada; sai 0 se tudo está a até 20 ms (~2 min) |
-| `conferir` | *experimental:* o mesmo pelos bipes (~11 s) |
+| `conferir` | **teste de volta**: mede sem mudar nada, calando um aparelho de cada vez; sai 0 se tudo está a até 20 ms (~2 min). `conferir completa` é o mesmo |
+| `conferir bipes` | *experimental:* o mesmo pelos bipes (~11 s, sem calar ninguém) |
 | `tv` | reabre o «Som do notebook» na TV |
 | `tipos` / `tipo <nome>` | lista / aplica um tipo de equalização no canal geral |
 | `medir` | uma medida de atraso pelo microfone |
@@ -113,30 +123,50 @@ Detalhes técnicos em [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md).
 | `provar [saída\|tudo]` | relatório **anônimo** para mandar a quem mantém o projeto (não toca som) |
 
 ## Equalização e perfis
-A equalização fica no `eq.json` (exemplo em [`eq.exemplo.json`](eq.exemplo.json)) e vale **na hora** ao salvar, sem mexer na sincronia:
+A equalização fica no `eq.json` (exemplo em [`eq.exemplo.json`](eq.exemplo.json)) e vale **na hora** ao salvar, sem mexer na sincronia.
+
+**Padrão: plana, de fábrica.** Sem filtros e com ganhos em 0 (ou negativos), cada aparelho toca como veio. Só equalize se quiser mudar o som, e de leve:
 
 ```json
 {
   "Todas":    { "tipo": "plano", "ganho_db": -6, "filtros": [] },
   "TV":       { "ganho_db": 0, "filtros": [["peak", 3000, 2, 1.0]] },
-  "CAIXINHA": { "ganho_db": 0, "filtros": [["lowshelf", 55, -8, 0.7]], "limitador": true },
+  "CAIXINHA": { "ganho_db": 0, "filtros": [], "limitador": true, "caixa_pequena": true },
   "PC":       { "ganho_db": -2, "filtros": [["highshelf", 8000, 2, 0.7]], "limitador": true }
 }
 ```
 
-- **Filtros:** `[tipo, Hz, dB, Q]`, com `tipo` = `peak`, `lowshelf` ou `highshelf`. Os nomes são os `nome` das saídas no `casa.json`; `"mudo": true` cala uma saída.
-- **Canal geral** («Todas»): vale para todos. `unissono tipos` lista os tipos prontos (`plano`, `rap`, `funk`, `rock`, `latina`, `eletronica`, `pop`, `voz`, `noite`) e `unissono tipo <nome>` aplica na hora. Perfis próprios vão em `eq-tipos.local.json` (só no seu PC), no mesmo formato do [`eq-tipos.json`](eq-tipos.json).
-- **Limitador** (`"limitador": true`): segura o pico depois da EQ para não cortar o sinal.
-- **Dicas:**
-  - mexa de 1,5 a 3 dB por vez; se o reforço somar mais de +3 dB, baixe o `ganho_db` na mesma medida;
-  - **caixinha pequena não serve de subwoofer:** o reforço de grave do canal geral e o do aparelho se **somam**, e o alto-falante pequeno estala mesmo com o limitador (ele protege o sinal, não o alto-falante). Mantenha a soma até ~+5 dB e corte o subgrave dela (`["lowshelf", 55, -8, 0.7]`);
-  - suba o volume pelas saídas (o Windows, a TV, o `ganho_db`), não pelo app de música. O `conferir` mostra a folga de cada saída.
+- **Filtros:** `[tipo, Hz, dB, Q]`, com `tipo` = `peak`, `lowshelf`, `highshelf`, `lowpass` ou `highpass`. Os dois últimos são cortes de 12 dB/oitava (o dB não conta; use 0); repetir o mesmo filtro soma a inclinação (3 vezes = 36 dB/oitava). Os nomes são os `nome` das saídas no `casa.json`; `"mudo": true` cala uma saída.
+- **Canal geral** («Todas»): vale para todos e **se soma** ao de cada aparelho. `unissono tipos` lista os tipos prontos (`plano`, `rap`, `funk`, `rock`, `latina`, `eletronica`, `pop`, `voz`, `noite`) e `unissono tipo <nome>` aplica na hora. Perfis próprios vão em `eq-tipos.local.json` (só no seu PC), no mesmo formato do [`eq-tipos.json`](eq-tipos.json).
+- **Limitador** (`"limitador": true`): segura o pico depois da EQ para não cortar o sinal. `"limitador_teto_db": -6` baixa o teto daquela saída (o padrão é −1 dBFS); ele só baixa o volume, nunca sobe. O limitador protege o **sinal**, não o alto-falante.
+- **Dicas:** mexa de 1,5 a 3 dB por vez; se o reforço somar mais de +3 dB, baixe o `ganho_db` na mesma medida. Suba o volume pelas saídas (o Windows, a TV, o `ganho_db`), não pelo app de música. O `conferir` mostra a folga de cada saída.
+
+### Caixinha pequena: protegida
+Grave somado (canal geral + aparelho) e ganho alto fazem uma caixinha Bluetooth pequena **estalar e chiar, e podem estragá-la**, mesmo com o limitador. Por isso o Uníssono trava a curva dela:
+
+- vale para a saída com `"caixa_pequena": true` no `eq.json` (o `configurar` marca toda saída Bluetooth) e, sem a marca, para toda saída de tipo `bluetooth` no `casa.json`;
+- **abaixo de 200 Hz, nunca acima do original** (nenhum reforço de grave), e **no máximo +3 dB no resto**, já contando o ganho, qualquer que seja o perfil;
+- para tirar a trava de uma caixa grande de verdade, ponha `"caixa_pequena": false` nela.
+
+**Caixinha pequena não é subwoofer.** Se quiser usá-la «como sub» sem estourar, a regra é **só cortar, nunca somar grave**:
+
+1. Meça com `testes/medir_thd.py <saída>`: ele acha, por frequência, até onde ela toca limpo (THD abaixo de ~10%).
+2. Corte o que vem abaixo da frequência limpa com `["highpass", f, 0, 0.707]` repetido 3 vezes, ligue o `"limitador": true` e ponha o `"limitador_teto_db"` no nível em que a THD ainda fica baixa.
+3. Se a frequência limpa ficar acima de ~150 Hz, ela não faz grave de sub: um passa-baixa ali deixaria só o que ela estoura. O grave de verdade vai para a TV ou para uma caixa grande.
+4. Confira com `testes/prova_grave.py <saída>`: toca uma faixa de grave pesado e mede o pico na saída (tem de ficar abaixo do teto) e os saltos (têm de ser 0).
+
+> ⚠️ `medir_thd.py` e `prova_grave.py` **calam as outras saídas e tocam tons e grave pesado**: rode só quando ninguém estiver ouvindo.
+
+## Outras opções do casa.json
+- **Sem TV** (*experimental*): `"tv": {"tipo": "nenhuma"}` (o `configurar --sem-tv` já grava assim). Só as saídas locais tocam, e o codificador da TV nem abre. Se, com TV, o codificador dela cair, as saídas locais seguem tocando e fica um aviso no `unissono estado`.
+- **Outros apps junto** (*experimental*): `"apps_extra": ["msedge.exe"]` prende esses apps na origem junto com o de música, e o `desligar` devolve todos ao aparelho padrão. Serve, por exemplo, para o som de um vídeo no navegador tocar em todos os aparelhos, mas **o vídeo fica ~1–2 s fora de sincronia com o som** (veja [para que não serve](#para-que-serve-e-para-que-não-serve)).
+- **A checagem:** `ancora`, `checagem` e `checagem_min` (veja [a checagem pela âncora](#a-checagem-pela-âncora)).
 
 ## Para que serve e para que não serve
 **Serve para** música numa **sala**: a mesma música, ao mesmo tempo, em vários aparelhos que o microfone do PC consegue ouvir.
 
 **Não serve para:**
-- **vídeo, chamada ou jogo:** todo o som sai **~1,5–2 s depois** (o atraso da TV), então não acompanha imagem nem conversa;
+- **vídeo, chamada ou jogo:** todo o som sai **~1,5–2 s depois** (o atraso da TV), então não acompanha imagem nem conversa (o `apps_extra` leva o som de um vídeo para todos os aparelhos, mas fora de sincronia com a imagem);
 - **controles imediatos:** pausar, pular e mudar o volume no app de música só se ouvem ~2 s depois;
 - **várias salas**, ou aparelhos que o microfone não ouve: a calibração depende do microfone;
 - **PC desligado ou dormindo:** é o PC que toca;
@@ -146,18 +176,20 @@ A equalização fica no `eq.json` (exemplo em [`eq.exemplo.json`](eq.exemplo.jso
 
 | | |
 |---|---|
-| ✅ **Provado** (numa casa real) | Windows 11 · TV Roku pelo Roku Media Player com o servidor DLNA próprio · caixinhas Bluetooth · alto-falantes do notebook · calibração completa pelo microfone (`calibrar`, `conferir completa`) · equalização por aparelho com limitador · instalador · `configurar` · `verificar` · `provar` |
-| 🧪 **Experimental** (funcionou, mas sem prova repetida) | calibração e conferência por bipes (`calibrar bipes`, e o `conferir`, que hoje usa bipes por padrão — o caminho provado é `conferir completa` e `calibrar`) · a checagem automática pelos bipes ao ligar e a cada 10 min · o celular como microfone (`bipes` + `calibrar arquivo`, `gravar` + `comparar`) · a live (`live`, `alinhar`) · o cabo virtual VB-CABLE como origem |
+| ✅ **Provado** (numa casa real) | Windows 11 · TV Roku pelo Roku Media Player com o servidor DLNA próprio · caixinhas Bluetooth · alto-falantes do notebook · calibração completa pelo microfone (`calibrar`, `conferir`) · equalização por aparelho com limitador, plana de fábrica por padrão · trava da caixinha pequena (nada de grave acima do original, no máximo +3 dB no resto) · instalador · `configurar` · `verificar` · `provar` |
+| 🧪 **Experimental** (funcionou, mas sem prova repetida) | **captura que preenche com silêncio as amostras perdidas**, para a TV não esvaziar o buffer e saltar (provada só no teste sem som `testes/teste_relogio.py`; ainda sem a prova de 1 h tocando) · a checagem pela âncora ao ligar e aos 15, 30 e 60 min, com o ritmo da TV (falta a prova longa de várias ligações e 1 h tocando) · cortes `lowpass`/`highpass` e `limitador_teto_db` para usar uma caixinha «como sub» (provados numa caixinha só) · uso sem TV (`"tv": {"tipo": "nenhuma"}`) · `apps_extra` (outros apps junto com o de música) · calibração e conferência por bipes (`calibrar bipes`, `conferir bipes`, `checagem: "bipes"`) · o celular como microfone (`bipes` + `calibrar arquivo`, `gravar` + `comparar`) · a live (`live`, `alinhar`) · o cabo virtual VB-CABLE como origem |
 | ❌ **Não suportado** | Bluetooth da TV direto para a caixinha (a Roku só pareia acessórios da Roku) · escuta privada da Roku (cala a TV) · Spotify Connect em vários aparelhos · TVs DLNA de outras marcas e Chromecast (ainda sem código) · TV sem rede · Mac e Linux |
 
 ## Problemas comuns
 O guia completo está em **[docs/PROBLEMAS-COMUNS.md](docs/PROBLEMAS-COMUNS.md)**. Os mais comuns:
 
-- **Eco entre a TV e as outras saídas:** `unissono conferir completa`; se estiver fora, `unissono calibrar` com a música tocando. Espere ~3 min depois de ligar: a TV ainda «anda» um pouco no começo.
+- **Eco entre a TV e as outras saídas:** `unissono conferir`; se estiver fora, `unissono calibrar` com a música tocando. Espere ~3 min depois de ligar: a TV ainda «anda» um pouco no começo.
+- **Eco que volta minutos depois de sincronizar:** a captura da origem perdeu um trecho e a TV saltou. A versão nova preenche a perda com silêncio (*experimental*); veja o guia.
 - **A TV não começa a tocar:** `unissono tv`. Se ficar em «carregando» e o PC tocar, é quase sempre o firewall: rode `unissono verificar` e confira se a rede está como **Privada**.
-- **A caixinha caiu e voltou:** ela volta sozinha, mas o atraso dela pode mudar ~30 ms; rode `conferir completa`.
+- **A caixinha caiu e voltou:** ela volta sozinha, mas o atraso dela pode mudar ~30 ms; rode `conferir`.
 - **Caixinha nova não toca ou o microfone «não ouve» ela:** o Windows às vezes deixa o aparelho novo **mudo e em 0%** (e às vezes o põe como saída padrão). Confira no mixer de volume.
-- **Estalos na caixinha pequena:** grave demais somado; veja as [dicas de equalização](#equalização-e-perfis).
+- **Caixinha chiando ou estalando:** cale a saída (`"mudo": true`) e tire o reforço de grave; veja [caixinha pequena](#caixinha-pequena-protegida).
+- **Saídas caladas por ~1 min de vez em quando:** é a checagem pela âncora (aos 15, 30 e 60 min); `"checagem_min": 0` no `casa.json` desliga.
 
 ## Usando com um agente de IA
 O Uníssono traz uma **skill** em [`skill/SKILL.md`](skill/SKILL.md): um roteiro para um agente de IA de terminal (que lê skills no formato `SKILL.md`) ligar, calibrar, conferir e equalizar o som por você, pedindo «põe a música em todo lugar», «está com eco», «mais grave na caixinha».
@@ -172,7 +204,7 @@ O instalador copia a skill para `~\.pi\agent\skills\unissono` e, se existir a pa
   $env:PYTHONPATH = "."
   .venv\Scripts\python testes\teste_base.py
   ```
-  (também `teste_configurar`, `teste_provar`, `teste_verificar`, `teste_uso`, `teste_religar`, `teste_volta` e `teste_bipes`, este último mais longo). Os `testes/prova_*.py`, `teste_origem.py` e `medir_ligacoes.py` tocam e cortam o som da casa: rode só se puder.
+  (também `teste_configurar`, `teste_provar`, `teste_verificar`, `teste_uso`, `teste_religar`, `teste_volta`, `teste_relogio` e `teste_bipes`, este último mais longo). Os `testes/prova_*.py`, `testes/medir_*.py` e `teste_origem.py` tocam e cortam o som da casa: rode só quando ninguém estiver ouvindo.
 - Nunca ponha no repositório o `casa.json`, o `estado.json`, o `eq.json`, o `registro/` ou o `local/`: são da sua casa (o `.gitignore` já os deixa de fora).
 
 ## Licença
